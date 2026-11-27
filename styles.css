@@ -1,0 +1,207 @@
+/* Journaling Bible — calm paper look.
+   IMPORTANT: the page geometry and typography below are part of the drawing
+   coordinate system. Changing them moves text under existing drawings. */
+
+:root {
+  --desk: #e9e3d6;
+  --paper: #fbf8f1;
+  --ink: #2a251f;
+  --muted: #8a8174;
+  --rule: #e4dccb;
+  --bar: #f3eee3;
+  --accent: #7a5c3a;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* ---------- toolbar ---------- */
+#toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
+  background: var(--bar);
+  border-bottom: 1px solid #ddd4c2;
+  box-shadow: 0 1px 6px rgba(60, 45, 20, 0.06);
+}
+.group { display: flex; align-items: center; gap: 4px; }
+
+button, select, .menu-btn {
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  min-height: 40px;
+  touch-action: manipulation;
+}
+button { padding: 0 8px; cursor: pointer; }
+button.icon { min-width: 40px; font-size: 24px; line-height: 1; }
+button.text { padding: 0 12px; }
+button:active { background: rgba(122, 92, 58, 0.12); }
+button:disabled { opacity: 0.3; }
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0 12px;
+  background: var(--paper);
+  border-color: #ddd4c2;
+  font-family: Georgia, serif;
+}
+#book { width: 170px; }
+#chapter { width: 64px; text-align: center; }
+
+button svg {
+  width: 24px; height: 24px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.tool { width: 44px; }
+.tool.on { background: #fff; border-color: #d3c7b0; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+.tool[data-tool="hl"] .hl-line { stroke: #f2c94c; stroke-width: 3; }
+.tool[data-tool="wc"] .wc-dab { stroke: #5b9bd5; stroke-width: 3; }
+
+.swatch {
+  width: 34px; min-width: 34px; height: 34px; min-height: 34px;
+  border-radius: 50%; padding: 0;
+  display: grid; place-items: center;
+}
+.swatch span { width: 22px; height: 22px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12); }
+.swatch.on { border-color: var(--accent); }
+
+.size { width: 38px; min-width: 38px; display: grid; place-items: center; padding: 0; }
+.size span { display: block; border-radius: 50%; background: var(--ink); }
+.size.on { background: #fff; border-color: #d3c7b0; }
+
+/* ---------- menu ---------- */
+#menu {
+  position: fixed; z-index: 20; right: 12px;
+  top: calc(env(safe-area-inset-top) + 62px);
+  width: 300px; padding: 10px;
+  background: var(--paper); border: 1px solid #ddd4c2; border-radius: 14px;
+  box-shadow: 0 8px 30px rgba(60, 45, 20, 0.18);
+  display: flex; flex-direction: column; gap: 6px;
+}
+#menu[hidden] { display: none; }
+#menu button, .menu-btn { text-align: left; padding: 8px 12px; display: flex; align-items: center; background: #fff; border-color: #e6dfd0; }
+#menu .small { font-size: 13px; color: var(--muted); margin: 4px 4px 0; line-height: 1.4; }
+
+/* ---------- page ---------- */
+#viewport { padding: 18px 0 calc(env(safe-area-inset-bottom) + 30px); }
+#sheet-wrap { position: relative; margin: 0 auto; }
+
+#page {
+  position: absolute; left: 0; top: 0;
+  width: 840px;                 /* fixed page width — see app.js PAGE_W */
+  transform-origin: 0 0;
+  background: var(--paper);
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgba(60,45,20,0.08), 0 10px 30px rgba(60,45,20,0.10);
+  touch-action: pan-y;          /* fingers scroll; pencil is handled in JS */
+}
+
+/* Bible text column: x 52 … 480 */
+#text {
+  position: relative;
+  z-index: 2;
+  width: 428px;
+  margin-left: 52px;
+  padding: 56px 0 80px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 30px;
+  font-kerning: normal;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  word-spacing: 0;
+  text-align: left;
+  hyphens: none;
+  -webkit-hyphens: none;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  pointer-events: none;
+}
+#text h1 {
+  font-weight: normal;
+  font-size: 32px;
+  line-height: 40px;
+  margin: 0 0 4px;
+  letter-spacing: 0.5px;
+}
+#text h1 .num { color: var(--accent); }
+#text .sub {
+  font-size: 13px; line-height: 20px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--muted);
+  margin: 0 0 26px;
+}
+#text p { margin: 0; }
+#text .vn {
+  font-size: 11px;
+  line-height: 0;
+  vertical-align: 0.6em;
+  color: var(--accent);
+  margin-right: 3px;
+  font-family: Georgia, serif;
+}
+#text .verse { }
+#text.poetry .verse { display: block; padding-left: 18px; text-indent: -18px; }
+
+/* margin column: x 504 … 840 (40%) */
+#margin-rule {
+  position: absolute; z-index: 1;
+  left: 504px; top: 40px; bottom: 40px;
+  border-left: 1px solid var(--rule);
+  pointer-events: none;
+}
+
+.layer {
+  position: absolute; left: 0; top: 0;
+  width: 840px; height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+#hl-layer { z-index: 1; mix-blend-mode: multiply; }   /* highlighter + watercolour, behind the text */
+#ink-layer { z-index: 3; }                           /* over the text */
+
+#bottom-nav {
+  display: flex; justify-content: space-between;
+  max-width: 840px; margin: 18px auto 0; padding: 0 12px;
+}
+#bottom-nav button { font-family: Georgia, serif; color: var(--accent); padding: 0 14px; }
+#credit { text-align: center; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+
+#loading {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: var(--desk); color: var(--muted); font-family: Georgia, serif; font-size: 20px; z-index: 50;
+}
+#loading[hidden] { display: none; }
+
+#menu .sync { margin: 0 4px 6px; color: var(--ink); }
+#more { position: relative; }
+#more.unsynced::after {   /* small amber dot when drawings haven't reached the Mac mini */
+  content: ""; position: absolute; top: 6px; right: 6px;
+  width: 8px; height: 8px; border-radius: 50%; background: #e3a63b;
+}

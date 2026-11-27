@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Journaling Bible</title>
+<meta name="theme-color" content="#f3eee3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Journaling Bible">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="toolbar">
+  <div class="group nav">
+    <button id="prev" class="icon" aria-label="Previous chapter">‹</button>
+    <select id="book" aria-label="Book"></select>
+    <select id="chapter" aria-label="Chapter"></select>
+    <button id="next" class="icon" aria-label="Next chapter">›</button>
+  </div>
+  <div class="group tools">
+    <button class="tool" data-tool="pen" aria-label="Pen" title="Pen">
+      <svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M14 6.6l3.4 3.4"/></svg>
+    </button>
+    <button class="tool" data-tool="hl" aria-label="Highlighter" title="Highlighter">
+      <svg viewBox="0 0 24 24"><path d="M9 15l-3 3h5l1.5-1.5"/><path d="M8.5 13.5l7-9 4 4-9 7z"/><path d="M3 21h18" class="hl-line"/></svg>
+    </button>
+    <button class="tool" data-tool="wc" aria-label="Watercolour brush" title="Watercolour">
+      <svg viewBox="0 0 24 24"><path d="M14.5 3.5l6 6-7.5 6.5-5-5z"/><path d="M8 11c-2.5 0-4 1.6-4 4 0 2-1 3.5-2 4.5 3 0 8-.5 8-4.5"/><path class="wc-dab" d="M16 20.5c1.5 0 3-.6 4-1.6"/></svg>
+    </button>
+    <button class="tool" data-tool="eraser" aria-label="Eraser" title="Eraser">
+      <svg viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M4.6 14.6l9-9a2 2 0 0 1 2.8 0l3 3a2 2 0 0 1 0 2.8L12 18.8H8.8z"/><path d="M9 10l5 5"/></svg>
+    </button>
+  </div>
+  <div class="group" id="colors"></div>
+  <div class="group" id="sizes"></div>
+  <div class="group actions">
+    <button id="undo" class="icon" aria-label="Undo" title="Undo">
+      <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+    </button>
+    <button id="redo" class="icon" aria-label="Redo" title="Redo">
+      <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+    </button>
+    <button id="clear" class="text" title="Clear this page">Clear</button>
+    <button id="more" class="icon" aria-label="More" title="Backup">⋯</button>
+  </div>
+</header>
+
+<div id="menu" hidden>
+  <p id="sync-status" class="small sync">Checking the Mac mini…</p>
+  <button id="export">Save a backup of all drawings</button>
+  <label class="menu-btn">Restore from a backup…<input type="file" id="import" accept="application/json,.json" hidden></label>
+  <p class="small">Backups are a single .json file. Restoring merges pages: a page in the backup replaces the same page here.</p>
+</div>
+
+<!-- Watercolour effect: ragged edges (turbulence), soft blur, and pigment
+     pooling at the rim. Noise is in page units so it renders identically every time. -->
+<svg id="fx" aria-hidden="true" width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="wc" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="9" xChannelSelector="R" yChannelSelector="G" result="ragged"/>
+      <feGaussianBlur in="ragged" stdDeviation="1.4" result="soft"/>
+      <feMorphology in="soft" operator="erode" radius="2.5" result="inner"/>
+      <feGaussianBlur in="inner" stdDeviation="3" result="innerSoft"/>
+      <feComposite in="soft" in2="innerSoft" operator="out" result="rim"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="3" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.9 1.1" result="grainA"/>
+      <feComposite in="soft" in2="grainA" operator="in" result="grainy"/>
+      <feMerge><feMergeNode in="grainy"/><feMergeNode in="rim"/><feMergeNode in="rim"/></feMerge>
+    </filter>
+    <filter id="wc-live" x="0" y="0" width="1" height="1">
+      <feGaussianBlur stdDeviation="1.4"/>
+    </filter>
+  </defs>
+</svg>
+
+<main id="viewport">
+  <div id="sheet-wrap">
+    <article id="page">
+      <svg id="hl-layer" class="layer" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="text"></div>
+      <div id="margin-rule"></div>
+      <svg id="ink-layer" class="layer" xmlns="http://www.w3.org/2000/svg"></svg>
+    </article>
+  </div>
+  <nav id="bottom-nav">
+    <button id="prev2">‹ Previous</button>
+    <button id="next2">Next ›</button>
+  </nav>
+  <p id="credit">Berean Standard Bible (BSB) · public domain · bereanbible.com</p>
+</main>
+
+<div id="loading">Opening…</div>
+<script src="app.js"></script>
+</body>
+</html>
