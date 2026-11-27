@@ -202,10 +202,24 @@ function renderText() {
     `<h1>${esc(book.name)} <span class="num">${cur.c + 1}</span></h1>` +
     `<div class="sub">Chapter ${cur.c + 1} of ${book.chapters.length}</div>` +
     `<p>${parts.join(' ')}</p>`;
+  // Printed-Bible running header and page number (decoration only, outside the text flow).
+  const lastVerse = verses.length;
+  $('runhead').innerHTML = `<span>${esc(book.name)} ${cur.c + 1}:1–${lastVerse}</span><span class="rh-right">Notes</span>`;
+  $('folio').textContent = `${cur.c + 1}`;
 }
 
 function layoutPage() {
   pageH = Math.max(MIN_PAGE_H, Math.ceil(els.text.offsetHeight));
+  // Journaling lines in the margin, placed on the baselines of the Bible text.
+  const para = els.text.querySelector('p');
+  if (para) {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    para.prepend(probe);
+    const baseline = probe.offsetTop; // relative to #text, which starts at the page top
+    probe.remove();
+    $('margin-lines').style.top = (baseline + 4 - 30) + 'px';
+  }
   els.page.style.height = pageH + 'px';
   els.hl.setAttribute('viewBox', `0 0 ${PAGE_W} ${pageH}`);
   els.ink.setAttribute('viewBox', `0 0 ${PAGE_W} ${pageH}`);
@@ -214,7 +228,7 @@ function layoutPage() {
 
 function fitToScreen() {
   const vw = document.documentElement.clientWidth;
-  const avail = Math.min(vw, 1200) - 24;
+  const avail = Math.min(vw, 1200) - 64; // room for the leather cover around the page
   scale = Math.max(0.35, avail / PAGE_W);
   els.page.style.transform = `scale(${scale})`;
   els.wrap.style.width = PAGE_W * scale + 'px';
@@ -535,7 +549,7 @@ function fillChapters() {
   els.chapter.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(i + 1, i)));
 }
 
-let loadToken = 0;
+let loadToken = 0, turnDir = 0;
 async function go(b, c, { keepScroll = false } = {}) {
   flushSave();
   const token = ++loadToken;
@@ -553,6 +567,12 @@ async function go(b, c, { keepScroll = false } = {}) {
   renderAll();
   layoutPage();
   if (!keepScroll) window.scrollTo(0, 0);
+  if (turnDir) { // gentle page-turn when moving between chapters
+    els.wrap.classList.remove('turn-next', 'turn-prev');
+    void els.wrap.offsetWidth;
+    els.wrap.classList.add(turnDir > 0 ? 'turn-next' : 'turn-prev');
+    turnDir = 0;
+  }
   updateHistoryButtons();
 
   let rec = null;
@@ -567,6 +587,7 @@ function step(dir) {
   c += dir;
   if (c < 0) { if (b === 0) return; b--; c = bible.books[b].chapters.length - 1; }
   else if (c >= bible.books[b].chapters.length) { if (b === bible.books.length - 1) return; b++; c = 0; }
+  turnDir = dir;
   go(b, c);
 }
 els.prev.onclick = els.prev2.onclick = () => step(-1);

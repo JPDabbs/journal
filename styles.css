@@ -3,7 +3,7 @@
    coordinate system. Changing them moves text under existing drawings. */
 
 :root {
-  --desk: #e9e3d6;
+  --desk: #d8cfbf;
   --paper: #fbf8f1;
   --ink: #2a251f;
   --muted: #8a8174;
@@ -110,16 +110,55 @@ button svg {
 #menu .small { font-size: 13px; color: var(--muted); margin: 4px 4px 0; line-height: 1.4; }
 
 /* ---------- page ---------- */
-#viewport { padding: 18px 0 calc(env(safe-area-inset-bottom) + 30px); }
-#sheet-wrap { position: relative; margin: 0 auto; }
+#viewport { padding: 34px 0 calc(env(safe-area-inset-bottom) + 30px); }
+#sheet-wrap { position: relative; margin: 0 auto; isolation: isolate; }
+
+/* leather cover peeking out around the pages (wider on the spine side) */
+#sheet-wrap::before {
+  content: ""; position: absolute; z-index: -1;
+  top: -16px; bottom: -18px; left: -22px; right: -18px;
+  border-radius: 6px 10px 10px 6px;
+  background:
+    linear-gradient(to right, rgba(0,0,0,0.35), rgba(0,0,0,0) 22px),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    linear-gradient(160deg, #6e4a2e, #553620 55%, #4a2e1b);
+  box-shadow: 0 2px 3px rgba(40,25,10,0.35), 0 18px 40px rgba(40,25,10,0.30);
+}
+/* red ribbon bookmark hanging out of the bottom */
+#sheet-wrap::after {
+  content: ""; position: absolute; z-index: 2;
+  right: 18%; bottom: -46px; width: 16px; height: 64px;
+  background: linear-gradient(to right, #7d1f1f, #a83232 45%, #8a2424);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  box-shadow: 0 2px 3px rgba(0,0,0,0.25);
+  pointer-events: none;
+}
+#sheet-wrap.turn-next { animation: turn-next 0.32s ease-out; }
+#sheet-wrap.turn-prev { animation: turn-prev 0.32s ease-out; }
+@keyframes turn-next { from { opacity: 0.35; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+@keyframes turn-prev { from { opacity: 0.35; transform: translateX(-26px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #sheet-wrap.turn-next, #sheet-wrap.turn-prev { animation: none; } }
 
 #page {
   position: absolute; left: 0; top: 0;
   width: 840px;                 /* fixed page width — see app.js PAGE_W */
   transform-origin: 0 0;
-  background: var(--paper);
-  border-radius: 3px;
-  box-shadow: 0 1px 2px rgba(60,45,20,0.08), 0 10px 30px rgba(60,45,20,0.10);
+  border-radius: 2px 4px 4px 2px;
+  /* paper: binding shadow on the spine side, soft aged edges, fine grain, gentle mottling */
+  background:
+    linear-gradient(to right, rgba(95,70,35,0.22) 0, rgba(95,70,35,0.08) 14px, rgba(95,70,35,0) 46px),
+    linear-gradient(to left, rgba(120,90,45,0.07) 0, rgba(120,90,45,0) 22px),
+    linear-gradient(to bottom, rgba(120,90,45,0.05) 0, rgba(120,90,45,0) 30px),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.33  0 0 0 0 0.2  0 0 0 0.10 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='900'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='3' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.62  0 0 0 0 0.5  0 0 0 0 0.3  0 0 0 0.16 -0.04'/></filter><rect width='100%' height='100%' filter='url(%23m)'/></svg>"),
+    #fbf7ec;
+  /* stacked page edges (the thickness of the book) with a hint of gilt */
+  box-shadow:
+    1px 1px 0 #f4eddc, 2px 2px 0 #ddd2bb,
+    3px 3px 0 #f2eada, 4px 4px 0 #d8ccb3,
+    5px 5px 0 #efe6d3, 6px 6px 0 #cdbf9f,
+    7px 7px 0 #e9dfc8, 8px 8px 0 #c4ad7a,
+    0 1px 3px rgba(40,25,10,0.25);
   touch-action: pan-y;          /* fingers scroll; pencil is handled in JS */
 }
 
@@ -169,11 +208,35 @@ button svg {
 #text .verse { }
 #text.poetry .verse { display: block; padding-left: 18px; text-indent: -18px; }
 
+/* running header + page number, like a printed Bible (outside the text flow) */
+#runhead {
+  position: absolute; z-index: 2; top: 22px; left: 52px; right: 28px;
+  display: flex; justify-content: space-between;
+  font-family: Georgia, serif; font-size: 11px; line-height: 14px;
+  letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted);
+  padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+  pointer-events: none;
+}
+#runhead .rh-right { padding-right: 4px; font-style: italic; letter-spacing: 1.5px; text-transform: none; font-size: 12px; }
+#folio {
+  position: absolute; z-index: 2; bottom: 22px; left: 0; width: 504px;
+  text-align: center; font-family: Georgia, serif; font-size: 12px; color: var(--muted);
+  letter-spacing: 1px; pointer-events: none;
+}
+#folio::before, #folio::after { content: "~"; margin: 0 10px; color: #c9bba0; }
+
+/* journaling lines in the margin, aligned with the Bible text baselines (top set in app.js) */
+#margin-lines {
+  position: absolute; z-index: 1; left: 526px; right: 30px; bottom: 60px;
+  background: repeating-linear-gradient(to bottom, transparent 0 28.4px, rgba(176,160,130,0.26) 28.4px 30px);
+  pointer-events: none;
+}
+
 /* margin column: x 504 … 840 (40%) */
 #margin-rule {
   position: absolute; z-index: 1;
-  left: 504px; top: 40px; bottom: 40px;
-  border-left: 1px solid var(--rule);
+  left: 504px; top: 56px; bottom: 48px;
+  border-left: 1px solid #e2d6bf;
   pointer-events: none;
 }
 
@@ -188,7 +251,7 @@ button svg {
 
 #bottom-nav {
   display: flex; justify-content: space-between;
-  max-width: 840px; margin: 18px auto 0; padding: 0 12px;
+  max-width: 840px; margin: 64px auto 0; padding: 0 12px;
 }
 #bottom-nav button { font-family: Georgia, serif; color: var(--accent); padding: 0 14px; }
 #credit { text-align: center; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
