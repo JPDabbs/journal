@@ -228,14 +228,34 @@ function layoutPage() {
 
 function fitToScreen() {
   const vw = document.documentElement.clientWidth;
-  const LEFT = 22; // the folded-back pages showing on the left (decoration)
-  const avail = Math.min(vw, 1200) - 64 - LEFT; // room for the cover and the fold
+  const LEFT = 40;  // the page folded back on the left (decoration)
+  const EDGE = 32;  // leather showing round the pages: about 1/4 inch on an iPad
+  const avail = Math.min(vw, 1200) - 2 * EDGE - LEFT - 16;
   scale = Math.max(0.35, avail / PAGE_W);
   els.page.style.transform = `scale(${scale})`;
   els.wrap.style.width = PAGE_W * scale + 'px';
-  els.wrap.style.left = LEFT / 2 + 'px'; // keep the open book centred
+  els.wrap.style.left = LEFT / 2 + 'px'; // keep the book centred
   els.wrap.style.height = pageH * scale + 'px';
+  sizeStitching();
   document.getElementById('bottom-nav').style.maxWidth = PAGE_W * scale + 'px';
+}
+
+// The stitched seam round the leather cover, sized to the cover each time it changes.
+function sizeStitching() {
+  const cover = $('cover'), svg = $('stitch');
+  const w = cover.offsetWidth, h = cover.offsetHeight;
+  if (!w || !h) return;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const set = (cls, inset, dy) => {
+    const r = svg.querySelector('.' + cls);
+    r.setAttribute('x', inset); r.setAttribute('y', inset + dy);
+    r.setAttribute('width', w - 2 * inset); r.setAttribute('height', h - 2 * inset);
+    r.setAttribute('rx', Math.max(4, 30 - inset)); r.setAttribute('ry', Math.max(4, 30 - inset));
+  };
+  set('deboss', 19, 0);
+  set('channel', 11, 0.6);
+  set('thread-shadow', 11, 1);
+  set('thread', 11, 0);
 }
 
 /* ---------------- stroke rendering ---------------- */
