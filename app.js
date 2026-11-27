@@ -228,8 +228,8 @@ function layoutPage() {
 
 function fitToScreen() {
   const vw = document.documentElement.clientWidth;
-  const LEFT = 46; // width of the left-hand page showing beside the seam (decoration)
-  const avail = Math.min(vw, 1200) - 64 - LEFT; // room for the cover and the left page
+  const LEFT = 22; // the folded-back pages showing on the left (decoration)
+  const avail = Math.min(vw, 1200) - 64 - LEFT; // room for the cover and the fold
   scale = Math.max(0.35, avail / PAGE_W);
   els.page.style.transform = `scale(${scale})`;
   els.wrap.style.width = PAGE_W * scale + 'px';

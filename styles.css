@@ -113,40 +113,40 @@ button svg {
 #viewport { padding: 34px 0 calc(env(safe-area-inset-bottom) + 30px); }
 #sheet-wrap { position: relative; margin: 0 auto; isolation: isolate; }
 
-/* leather cover peeking out around the pages (wider on the spine side) */
-#sheet-wrap::before {
-  content: ""; position: absolute; z-index: -1;
-  top: -16px; bottom: -18px; left: -68px; right: -18px;
-  border-radius: 6px 10px 10px 6px;
+/* soft leather cover, wrapped round behind the folded-back pages */
+#cover {
+  position: absolute; z-index: -1;
+  top: -15px; bottom: -17px; left: -40px; right: -16px;
+  border-radius: 30px 20px 20px 30px;
   background:
-    linear-gradient(to right, rgba(0,0,0,0.35), rgba(0,0,0,0) 22px),
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
-    linear-gradient(160deg, #6e4a2e, #553620 55%, #4a2e1b);
-  box-shadow: 0 2px 3px rgba(40,25,10,0.35), 0 18px 40px rgba(40,25,10,0.30);
-}
-/* the left-hand page: a sliver of it curving down into the centre seam */
-#left-pages {
-  position: absolute; z-index: 0; top: 0; bottom: 0; left: -46px; width: 46px;
-  border-radius: 4px 0 0 4px;
-  background:
-    linear-gradient(to right, rgba(95,70,35,0) 0, rgba(95,70,35,0.06) 45%, rgba(80,58,28,0.22) 80%, rgba(60,42,20,0.45) 100%),
-    linear-gradient(to bottom, rgba(120,90,45,0.05) 0, rgba(120,90,45,0) 30px),
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.33  0 0 0 0 0.2  0 0 0 0.10 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
-    #f8f3e6;
-  /* the stack of pages under the left side */
+    /* the cover rolling round the fold on the left */
+    linear-gradient(to right, rgba(0,0,0,0.45) 0, rgba(255,235,200,0.10) 9px, rgba(0,0,0,0.08) 18px, rgba(0,0,0,0) 28px),
+    /* soft sheen */
+    radial-gradient(ellipse 70% 45% at 35% 18%, rgba(255,235,205,0.16), rgba(255,235,205,0) 70%),
+    radial-gradient(ellipse 60% 40% at 70% 85%, rgba(0,0,0,0.18), rgba(0,0,0,0) 70%),
+    /* pebbled grain */
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='g'><feTurbulence type='turbulence' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.28 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
+    linear-gradient(165deg, #7a5233, #5e3d24 50%, #4d311c);
   box-shadow:
-    -1px 1px 0 #f4eddc, -2px 2px 0 #ddd2bb,
-    -3px 3px 0 #f2eada, -4px 4px 0 #d8ccb3,
-    -5px 5px 0 #efe6d3, -6px 6px 0 #cdbf9f,
-    -7px 7px 0 #e9dfc8, -8px 8px 0 #c4ad7a,
-    0 1px 3px rgba(40,25,10,0.25);
-  pointer-events: none;
+    inset 0 1px 1px rgba(255,230,200,0.18), inset 0 -2px 3px rgba(0,0,0,0.25),
+    0 2px 4px rgba(40,25,10,0.30), 0 20px 44px rgba(40,25,10,0.30);
 }
-/* the seam itself: a dark fold with a soft shadow falling onto both pages */
-#left-pages::after {
-  content: ""; position: absolute; top: 0; bottom: 0; right: -3px; width: 6px;
-  background: linear-gradient(to right, rgba(50,32,15,0.15), rgba(40,25,10,0.55) 50%, rgba(50,32,15,0.15));
-  filter: blur(0.6px);
+/* stitching round the edge of the cover */
+#cover::after {
+  content: ""; position: absolute; inset: 7px;
+  border-radius: 24px 14px 14px 24px;
+  border: 1.5px dashed rgba(232, 205, 160, 0.42);
+}
+/* the pages already read, folded round behind: a rounded bundle of page edges */
+#fold {
+  position: absolute; z-index: 0; top: 3px; bottom: 3px; left: -22px; width: 22px;
+  border-radius: 14px 0 0 14px;
+  background:
+    linear-gradient(to right, rgba(55,38,18,0.50) 0, rgba(55,38,18,0.16) 30%, rgba(255,250,235,0.10) 55%, rgba(55,38,18,0.05) 75%, rgba(55,38,18,0.22) 100%),
+    repeating-linear-gradient(to right, #f1e8d4 0 1.6px, #d6c8aa 1.6px 2.4px),
+    #efe6d1;
+  box-shadow: -1px 0 2px rgba(40,25,10,0.25);
+  pointer-events: none;
 }
 
 /* red ribbon bookmark hanging out of the bottom */
@@ -171,7 +171,7 @@ button svg {
   border-radius: 0 4px 4px 0;
   /* paper: binding shadow on the spine side, soft aged edges, fine grain, gentle mottling */
   background:
-    linear-gradient(to right, rgba(70,50,25,0.34) 0, rgba(95,70,35,0.14) 10px, rgba(95,70,35,0.05) 30px, rgba(95,70,35,0) 64px),
+    linear-gradient(to right, rgba(70,50,25,0.22) 0, rgba(95,70,35,0.09) 10px, rgba(95,70,35,0.03) 28px, rgba(95,70,35,0) 50px),
     linear-gradient(to left, rgba(120,90,45,0.07) 0, rgba(120,90,45,0) 22px),
     linear-gradient(to bottom, rgba(120,90,45,0.05) 0, rgba(120,90,45,0) 30px),
     url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.33  0 0 0 0 0.2  0 0 0 0.10 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
