@@ -228,10 +228,12 @@ function layoutPage() {
 
 function fitToScreen() {
   const vw = document.documentElement.clientWidth;
-  const avail = Math.min(vw, 1200) - 64; // room for the leather cover around the page
+  const LEFT = 46; // width of the left-hand page showing beside the seam (decoration)
+  const avail = Math.min(vw, 1200) - 64 - LEFT; // room for the cover and the left page
   scale = Math.max(0.35, avail / PAGE_W);
   els.page.style.transform = `scale(${scale})`;
   els.wrap.style.width = PAGE_W * scale + 'px';
+  els.wrap.style.left = LEFT / 2 + 'px'; // keep the open book centred
   els.wrap.style.height = pageH * scale + 'px';
   document.getElementById('bottom-nav').style.maxWidth = PAGE_W * scale + 'px';
 }
