@@ -28,13 +28,32 @@ const TOOLS = {
   eraser: { colors: [], sizes: [8, 16, 28] },
 };
 
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+// The full palette: 14 hues from deep to pale, plus browns and greys.
+const PALETTE = (() => {
+  const hues = [[0, 70], [14, 78], [28, 82], [40, 88], [52, 90], [75, 60], [110, 45], [150, 50],
+    [175, 55], [195, 65], [212, 65], [232, 55], [262, 50], [290, 45], [325, 60], [345, 65]];
+  const light = [22, 34, 46, 60, 74, 86];
+  const rows = light.map((l) => hues.map(([h, sat]) => hsl(h, Math.min(100, sat * 1.2) * (l > 80 ? 0.9 : 1), l)));
+  rows.push(['#3b2a1e', '#5a3d2b', '#7a5236', '#9a6b45', '#b8875c', '#d2a77e', '#e6c9a8', '#f1e3cf',
+    '#1a1a1a', '#3d3d3d', '#5e5e5e', '#808080', '#a3a3a3', '#c4c4c4', '#dedede', '#ffffff']);
+  return rows;
+})();
+function hsl(h, s, l) {
+  s /= 100; l /= 100;
+  const f = (n) => { const k = (n + h / 30) % 12; const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+
 const $ = (id) => document.getElementById(id);
 const els = {
   book: $('book'), chapter: $('chapter'), prev: $('prev'), next: $('next'),
   prev2: $('prev2'), next2: $('next2'), page: $('page'), wrap: $('sheet-wrap'),
   text: $('text'), hl: $('hl-layer'), ink: $('ink-layer'), colors: $('colors'),
   sizes: $('sizes'), undo: $('undo'), redo: $('redo'), clear: $('clear'),
-  more: $('more'), menu: $('menu'), exp: $('export'), imp: $('import'), loading: $('loading'),
+  more: $('more'), menu: $('menu'), palette: $('palette'), exp: $('export'), imp: $('import'), loading: $('loading'),
 };
 
 let bible = null;          // { books: [{name, chapters: [[verse,...],...]}] }
@@ -48,7 +67,11 @@ const prefs = (() => {
   const saved = safeJSON(localStorage.getItem('jb.prefs'));
   return {
     tool: TOOLS[saved.tool] ? saved.tool : 'pen',
-    color: Object.assign({ pen: 0, hl: 0, wc: 0 }, saved.color),
+    color: Object.fromEntries(['pen', 'hl', 'wc'].map((k) => {
+      const v = (saved.color || {})[k];   // older versions saved a swatch number
+      return [k, typeof v === 'string' && HEX_RE.test(v) ? v : TOOLS[k].colors[v | 0] || TOOLS[k].colors[0]];
+    })),
+    recent: Object.assign({ pen: [], hl: [], wc: [] }, saved.recent),
     size: Object.assign({ pen: 1, hl: 1, wc: 1, eraser: 1 }, saved.size),
   };
 })();
@@ -426,7 +449,7 @@ els.page.addEventListener('pointerdown', (e) => {
   const t = TOOLS[prefs.tool];
   const stroke = {
     tool: prefs.tool,
-    color: t.colors[prefs.color[prefs.tool]] || t.colors[0],
+    color: prefs.color[prefs.tool] || t.colors[0],
     size: t.sizes[prefs.size[prefs.tool]] || t.sizes[1],
     pts: [r1(x), r1(y), Math.round(pressureOf(e) * 100) / 100],
   };
@@ -526,21 +549,25 @@ function buildToolbar() {
   document.querySelectorAll('.tool').forEach((b) =>
     b.classList.toggle('on', b.dataset.tool === prefs.tool));
   const t = TOOLS[prefs.tool];
-  els.colors.replaceChildren(...t.colors.map((c, i) => {
-    const b = document.createElement('button');
-    b.className = 'swatch' + (i === prefs.color[prefs.tool] ? ' on' : '');
-    b.setAttribute('aria-label', 'Colour ' + (i + 1));
-    b.innerHTML = `<span style="background:${c}"></span>`;
-    b.onclick = () => { prefs.color[prefs.tool] = i; savePrefs(); buildToolbar(); };
-    return b;
-  }));
+  const cur = prefs.color[prefs.tool];
+  const quick = t.colors.includes(cur) || !cur ? t.colors : [cur, ...t.colors.slice(0, -1)];
+  els.colors.replaceChildren(...quick.map((c) => swatch(c, c === cur, () => pickColor(c))));
+  if (t.colors.length) {
+    const more = document.createElement('button');
+    more.className = 'swatch rainbow' + (els.palette.hidden ? '' : ' on');
+    more.id = 'palette-btn';
+    more.setAttribute('aria-label', 'More colours');
+    more.innerHTML = '<span></span>';
+    more.onclick = (e) => { e.stopPropagation(); togglePalette(); };
+    els.colors.appendChild(more);
+  }
   els.colors.style.display = t.colors.length ? '' : 'none';
   els.sizes.replaceChildren(...t.sizes.map((sz, i) => {
     const b = document.createElement('button');
     b.className = 'size' + (i === prefs.size[prefs.tool] ? ' on' : '');
     b.setAttribute('aria-label', ['Thin', 'Medium', 'Thick'][i]);
     const d = prefs.tool === 'pen' ? 4 + i * 4 : 6 + i * 6;
-    const col = prefs.tool === 'eraser' ? 'transparent' : t.colors[prefs.color[prefs.tool]];
+    const col = prefs.tool === 'eraser' ? 'transparent' : prefs.color[prefs.tool];
     const border = prefs.tool === 'eraser' ? 'box-shadow: inset 0 0 0 1.5px #8a8174;' : '';
     b.innerHTML = `<span style="width:${d}px;height:${d}px;background:${col};${border}"></span>`;
     b.onclick = () => { prefs.size[prefs.tool] = i; savePrefs(); buildToolbar(); };
@@ -548,8 +575,64 @@ function buildToolbar() {
   }));
 }
 document.querySelectorAll('.tool').forEach((b) => b.addEventListener('click', () => {
-  prefs.tool = b.dataset.tool; savePrefs(); buildToolbar();
+  prefs.tool = b.dataset.tool; savePrefs();
+  if (!TOOLS[prefs.tool].colors.length) els.palette.hidden = true;
+  buildToolbar();
+  if (!els.palette.hidden) buildPalette();
 }));
+
+function swatch(c, on, onclick) {
+  const b = document.createElement('button');
+  b.className = 'swatch' + (on ? ' on' : '');
+  b.setAttribute('aria-label', 'Colour ' + c);
+  b.innerHTML = `<span style="background:${c}"></span>`;
+  b.onclick = onclick;
+  return b;
+}
+function pickColor(c, { keepOpen = false } = {}) {
+  const k = prefs.tool;
+  prefs.color[k] = c;
+  if (!TOOLS[k].colors.includes(c)) prefs.recent[k] = [c, ...prefs.recent[k].filter((x) => x !== c)].slice(0, 8);
+  savePrefs();
+  if (!keepOpen) els.palette.hidden = true;
+  buildToolbar();
+  if (!els.palette.hidden) buildPalette();
+}
+function togglePalette() {
+  els.palette.hidden = !els.palette.hidden;
+  if (!els.palette.hidden) { closeMenu(); buildPalette(); }
+  buildToolbar();
+}
+function buildPalette() {
+  const k = prefs.tool, cur = prefs.color[k];
+  const name = { pen: 'Pen', hl: 'Highlighter', wc: 'Watercolour' }[k];
+  const head = document.createElement('p');
+  head.className = 'pal-title';
+  head.textContent = name + ' colours';
+  const grid = document.createElement('div');
+  grid.className = 'pal-grid';
+  PALETTE.flat().forEach((c) => grid.appendChild(swatch(c, c === cur, () => pickColor(c))));
+  const parts = [head, grid];
+  if (prefs.recent[k].length) {
+    const lab = document.createElement('p'); lab.className = 'pal-label'; lab.textContent = 'Recent';
+    const row = document.createElement('div'); row.className = 'pal-row';
+    prefs.recent[k].forEach((c) => row.appendChild(swatch(c, c === cur, () => pickColor(c))));
+    parts.push(lab, row);
+  }
+  const custom = document.createElement('label');
+  custom.className = 'menu-btn pal-custom';
+  custom.innerHTML = `<span class="pal-wheel"></span>Pick any colour…<input type="color" value="${cur}">`;
+  const input = custom.querySelector('input');
+  input.oninput = () => { prefs.color[k] = input.value; savePrefs(); buildToolbar(); };
+  input.onchange = () => pickColor(input.value.toLowerCase(), { keepOpen: true });
+  parts.push(custom);
+  els.palette.replaceChildren(...parts);
+}
+document.addEventListener('click', (e) => {
+  if (!els.palette.hidden && !els.palette.contains(e.target) && !e.target.closest('#palette-btn')) {
+    els.palette.hidden = true; buildToolbar();
+  }
+});
 els.undo.onclick = undo;
 els.redo.onclick = redo;
 els.clear.onclick = () => {
@@ -619,7 +702,7 @@ els.chapter.onchange = () => go(cur.b, +els.chapter.value);
 
 /* ---------------- backup menu ---------------- */
 function closeMenu() { els.menu.hidden = true; }
-els.more.onclick = (e) => { e.stopPropagation(); els.menu.hidden = !els.menu.hidden; if (!els.menu.hidden) { showSyncState(); sync(); } };
+els.more.onclick = (e) => { e.stopPropagation(); els.menu.hidden = !els.menu.hidden; if (!els.menu.hidden) { els.palette.hidden = true; buildToolbar(); showSyncState(); sync(); } };
 document.addEventListener('click', (e) => { if (!els.menu.contains(e.target) && e.target !== els.more) closeMenu(); });
 
 els.exp.onclick = async () => {
