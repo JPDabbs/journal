@@ -3,6 +3,7 @@
    coordinate system. Changing them moves text under existing drawings. */
 
 :root {
+  --leather-1: #7a5233; --leather-2: #5e3d24; --leather-3: #4d311c; --thread: #e9d3a4;
   --desk: #d8cfbf;
   --paper: #fbf8f1;
   --ink: #2a251f;
@@ -108,7 +109,19 @@ button svg {
   background: var(--paper); border: 1px solid #ddd4c2; border-radius: 16px;
   box-shadow: 0 8px 30px rgba(60, 45, 20, 0.2);
 }
-#palette[hidden] { display: none; }
+#palette[hidden], #stickers[hidden] { display: none; }
+#stickers {
+  position: fixed; z-index: 20; right: 12px;
+  top: calc(env(safe-area-inset-top) + 62px);
+  width: min(420px, calc(100vw - 24px)); padding: 12px 14px 14px;
+  background: var(--paper); border: 1px solid #ddd4c2; border-radius: 16px;
+  box-shadow: 0 8px 30px rgba(60, 45, 20, 0.2);
+}
+.stk-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: 10px; }
+.stk { font-size: 28px; padding: 0; min-height: 46px; font-family: "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
+.pal-photo { font-size: 22px; }
+#stickers .pal-custom { margin-top: 0; }
+#stickers .pal-label { line-height: 1.4; }
 .pal-title { margin: 0 2px 8px; font-family: Georgia, serif; font-size: 16px; color: var(--accent); }
 .pal-label { margin: 10px 2px 4px; font-size: 13px; color: var(--muted); }
 .pal-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; }
@@ -131,6 +144,8 @@ button svg {
 }
 #menu[hidden] { display: none; }
 #menu button, .menu-btn { text-align: left; padding: 8px 12px; display: flex; align-items: center; background: #fff; border-color: #e6dfd0; }
+#cover-colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-bottom: 8px; }
+#menu .menu-head { margin-top: 0; color: var(--ink); }
 #menu .small { font-size: 13px; color: var(--muted); margin: 4px 4px 0; line-height: 1.4; }
 
 /* ---------- page ---------- */
@@ -150,7 +165,7 @@ button svg {
     radial-gradient(ellipse 60% 40% at 75% 90%, rgba(0,0,0,0.20), rgba(0,0,0,0) 70%),
     /* pebbled grain */
     url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='g'><feTurbulence type='turbulence' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.28 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
-    linear-gradient(165deg, #7a5233, #5e3d24 50%, #4d311c);
+    linear-gradient(165deg, var(--leather-1), var(--leather-2) 50%, var(--leather-3));
   box-shadow:
     inset 0 1px 1px rgba(255,230,200,0.20), inset 0 -2px 3px rgba(0,0,0,0.28),
     0 2px 4px rgba(40,25,10,0.30), 0 22px 46px rgba(40,25,10,0.32);
@@ -161,7 +176,7 @@ button svg {
 #stitch .channel { stroke: rgba(0,0,0,0.38); stroke-width: 4; }                   /* groove the thread sits in */
 #stitch .thread-shadow { stroke: rgba(0,0,0,0.45); stroke-width: 2.2;
                          stroke-dasharray: 7 5; stroke-linecap: round; }
-#stitch .thread  { stroke: #e9d3a4; stroke-width: 2; stroke-dasharray: 7 5; stroke-linecap: round; }
+#stitch .thread  { stroke: var(--thread); stroke-width: 2; stroke-dasharray: 7 5; stroke-linecap: round; }
 
 /* the page folded back behind, curling round like a soft-cover Bible held in one hand */
 #fold {
@@ -307,7 +322,23 @@ button svg {
   pointer-events: none;
 }
 #hl-layer { z-index: 1; mix-blend-mode: multiply; }   /* highlighter + watercolour, behind the text */
-#ink-layer { z-index: 3; }                           /* over the text */
+#ink-layer { z-index: 3; }
+#pic-layer { z-index: 3; }                           /* stickers and photos: over the text, under the pen */
+#pic-layer .pic { pointer-events: auto; }
+#pic-layer .pic-frame { fill: #fff; filter: drop-shadow(0 2px 3px rgba(40, 25, 10, 0.3)); }
+#sel {
+  position: absolute; z-index: 6; box-sizing: border-box;
+  outline: calc(2px * var(--inv, 1)) dashed var(--accent); outline-offset: calc(4px * var(--inv, 1));
+  touch-action: none; cursor: move;
+}
+#sel[hidden] { display: none; }
+#sel span {
+  position: absolute; width: calc(34px * var(--inv, 1)); height: calc(34px * var(--inv, 1));
+  border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center;
+  font-size: calc(24px * var(--inv, 1)); line-height: 1; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+#sel .del { right: calc(-20px * var(--inv, 1)); top: calc(-20px * var(--inv, 1)); cursor: pointer; }
+#sel .resize { right: calc(-20px * var(--inv, 1)); bottom: calc(-20px * var(--inv, 1)); cursor: nwse-resize; background: #fff; border: calc(3px * var(--inv, 1)) solid var(--accent); }                           /* over the text */
 
 #bottom-nav {
   display: flex; justify-content: space-between;
@@ -328,3 +359,6 @@ button svg {
   content: ""; position: absolute; top: 6px; right: 6px;
   width: 8px; height: 8px; border-radius: 50%; background: #e3a63b;
 }
+#menu #cover-colors .swatch { padding: 0; background: transparent; border-color: transparent; justify-content: center; }
+#menu #cover-colors .swatch.on { border-color: var(--accent); }
+#menu #cover-colors .swatch span { width: 26px; height: 26px; }

@@ -23,7 +23,7 @@ const TOOLS = {
   },
   wc: { // watercolour brush
     colors: ['#5b9bd5', '#e07a9a', '#7fb069', '#e3a63b', '#9a7fc9', '#a0785a'],
-    sizes: [10, 18, 30],
+    sizes: [10, 18, 30, 50, 80],
   },
   eraser: { colors: [], sizes: [8, 16, 28] },
 };
@@ -53,7 +53,7 @@ const els = {
   prev2: $('prev2'), next2: $('next2'), page: $('page'), wrap: $('sheet-wrap'),
   text: $('text'), hl: $('hl-layer'), ink: $('ink-layer'), colors: $('colors'),
   sizes: $('sizes'), undo: $('undo'), redo: $('redo'), clear: $('clear'),
-  more: $('more'), menu: $('menu'), palette: $('palette'), exp: $('export'), imp: $('import'), loading: $('loading'),
+  more: $('more'), menu: $('menu'), palette: $('palette'), pics: $('pic-layer'), sel: $('sel'), stickers: $('stickers'), exp: $('export'), imp: $('import'), loading: $('loading'),
 };
 
 let bible = null;          // { books: [{name, chapters: [[verse,...],...]}] }
@@ -100,6 +100,11 @@ async function idb(mode, fn) {
     tx.onabort = () => rej(tx.error);
   });
 }
+// What gets saved for each mark on the page (drops the live SVG elements).
+function cleanStroke(s) {
+  if (s.tool === 'pic') return { tool: 'pic', kind: s.kind, src: s.src, x: s.x, y: s.y, w: s.w, h: s.h };
+  return { tool: s.tool, color: s.color, size: s.size, pts: s.pts };
+}
 const pageKey = (b, c) => `${bible.books[b].name} ${c + 1}`;
 const getPage = (key) => idb('readonly', (s) => s.get(key));
 const getAllPages = () => idb('readonly', (s) => s.getAll());
@@ -109,7 +114,7 @@ let saveTimer = null, pendingRec = null;
 function scheduleSave() {
   pendingRec = { key: pageKey(cur.b, cur.c), book: bible.books[cur.b].name, chapter: cur.c + 1,
     layout: LAYOUT_VERSION, updated: Date.now(),
-    strokes: strokes.map(({ tool, color, size, pts }) => ({ tool, color, size, pts })) };
+    strokes: strokes.map(cleanStroke) };
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 250);
 }
@@ -135,7 +140,7 @@ function scheduleSync(ms) {
 }
 const apiUrl = (key) => 'api/pages/' + encodeURIComponent(key);
 const cleanRec = (r) => ({ key: r.key, book: r.book, chapter: r.chapter, layout: r.layout, updated: r.updated,
-  strokes: r.strokes.map(({ tool, color, size, pts }) => ({ tool, color, size, pts })) });
+  strokes: r.strokes.map(cleanStroke) });
 
 async function sync() {
   if (!bible || syncState.off) return;
@@ -246,6 +251,7 @@ function layoutPage() {
   els.page.style.height = pageH + 'px';
   els.hl.setAttribute('viewBox', `0 0 ${PAGE_W} ${pageH}`);
   els.ink.setAttribute('viewBox', `0 0 ${PAGE_W} ${pageH}`);
+  els.pics.setAttribute('viewBox', `0 0 ${PAGE_W} ${pageH}`);
   fitToScreen();
 }
 
@@ -256,6 +262,7 @@ function fitToScreen() {
   const avail = Math.min(vw, 1200) - 2 * EDGE - LEFT - 16;
   scale = Math.max(0.35, avail / PAGE_W);
   els.page.style.transform = `scale(${scale})`;
+  els.page.style.setProperty('--inv', 1 / scale); // keeps picture handles finger-sized
   els.wrap.style.width = PAGE_W * scale + 'px';
   els.wrap.style.left = LEFT / 2 + 'px'; // keep the book centred
   els.wrap.style.height = pageH * scale + 'px';
@@ -369,7 +376,37 @@ function updateEl(s, live) {
   s._el.setAttribute('filter', live ? 'url(#wc-live)' : 'url(#wc)');
 }
 
+// Photos get a thin white border and a soft shadow; stickers are drawn as they are.
+function makePic(s) {
+  const g = document.createElementNS(SVGNS, 'g');
+  if (s.kind === 'photo') {
+    const f = document.createElementNS(SVGNS, 'rect');
+    f.setAttribute('class', 'pic-frame');
+    g.appendChild(f);
+  }
+  const img = document.createElementNS(SVGNS, 'image');
+  img.setAttribute('href', s.src);
+  img.setAttribute('preserveAspectRatio', 'none');
+  g.appendChild(img);
+  g.classList.add('pic');
+  g._stroke = s;
+  s._el = g;
+  placePic(s);
+  return g;
+}
+function placePic(s) {
+  const img = s._el.querySelector('image'), f = s._el.querySelector('rect');
+  img.setAttribute('x', s.x); img.setAttribute('y', s.y);
+  img.setAttribute('width', s.w); img.setAttribute('height', s.h);
+  if (f) {
+    const b = Math.max(4, Math.round(s.w * 0.03));
+    f.setAttribute('x', s.x - b); f.setAttribute('y', s.y - b);
+    f.setAttribute('width', s.w + 2 * b); f.setAttribute('height', s.h + 2 * b);
+  }
+}
+
 function makeEl(s, live) {
+  if (s.tool === 'pic') return makePic(s);
   if (s.tool === 'wc') return makeWash(s, live);
   const el = document.createElementNS(SVGNS, 'path');
   if (s.tool === 'hl') {
@@ -387,12 +424,14 @@ function makeEl(s, live) {
   s._el = el;
   return el;
 }
-const layerFor = (s) => (s.tool === 'pen' ? els.ink : els.hl); // highlighter + watercolour sit behind the text
+const layerFor = (s) => (s.tool === 'pen' ? els.ink : s.tool === 'pic' ? els.pics : els.hl); // highlighter + watercolour sit behind the text
 
 function renderAll() {
   els.hl.replaceChildren();
   els.ink.replaceChildren();
+  els.pics.replaceChildren();
   for (const s of strokes) layerFor(s).appendChild(s._el || makeEl(s));
+  showSel();
 }
 
 /* ---------------- history ---------------- */
@@ -410,6 +449,9 @@ function apply(action, reverse) {
     // action.items: [{stroke, index}] in ascending index order
     if (reverse) for (const it of action.items) strokes.splice(it.index, 0, it.stroke);
     else { const gone = new Set(action.items.map((i) => i.stroke)); strokes = strokes.filter((s) => !gone.has(s)); }
+  } else if (action.t === 'edit') { // a picture moved or resized
+    Object.assign(action.stroke, reverse ? action.before : action.after);
+    placePic(action.stroke);
   }
   renderAll();
 }
@@ -439,6 +481,7 @@ els.page.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
   closeMenu();
+  if (selected) { selected = null; showSel(); }
   try { els.page.setPointerCapture(e.pointerId); } catch {}
   const [x, y] = toPage(e);
   if (prefs.tool === 'eraser') {
@@ -529,7 +572,7 @@ function eraseAt(x, y) {
   const rad = TOOLS.eraser.sizes[prefs.size.eraser] || 16;
   for (let i = strokes.length - 1; i >= 0; i--) {
     const s = strokes[i];
-    if (active.hits.has(s)) continue;
+    if (active.hits.has(s) || s.tool === 'pic') continue;
     const pad = rad + s.size * (s.tool === 'wc' ? 0.65 : 0.5), bb = bbox(s);
     if (x < bb[0] - pad || x > bb[2] + pad || y < bb[1] - pad || y > bb[3] + pad) continue;
     const p = s.pts;
@@ -565,8 +608,8 @@ function buildToolbar() {
   els.sizes.replaceChildren(...t.sizes.map((sz, i) => {
     const b = document.createElement('button');
     b.className = 'size' + (i === prefs.size[prefs.tool] ? ' on' : '');
-    b.setAttribute('aria-label', ['Thin', 'Medium', 'Thick'][i]);
-    const d = prefs.tool === 'pen' ? 4 + i * 4 : 6 + i * 6;
+    b.setAttribute('aria-label', ['Thin', 'Medium', 'Thick', 'Extra thick', 'Huge'][i]);
+    const d = prefs.tool === 'pen' ? 4 + i * 4 : prefs.tool === 'wc' ? [6, 11, 16, 22, 28][i] : 6 + i * 6;
     const col = prefs.tool === 'eraser' ? 'transparent' : prefs.color[prefs.tool];
     const border = prefs.tool === 'eraser' ? 'box-shadow: inset 0 0 0 1.5px #8a8174;' : '';
     b.innerHTML = `<span style="width:${d}px;height:${d}px;background:${col};${border}"></span>`;
@@ -600,7 +643,7 @@ function pickColor(c, { keepOpen = false } = {}) {
 }
 function togglePalette() {
   els.palette.hidden = !els.palette.hidden;
-  if (!els.palette.hidden) { closeMenu(); buildPalette(); }
+  if (!els.palette.hidden) { closeMenu(); els.stickers.hidden = true; buildPalette(); }
   buildToolbar();
 }
 function buildPalette() {
@@ -638,7 +681,7 @@ els.redo.onclick = redo;
 els.clear.onclick = () => {
   if (!strokes.length) return;
   const name = `${bible.books[cur.b].name} ${cur.c + 1}`;
-  if (!confirm(`Clear all writing and highlights on ${name}?\n\nYou can still press Undo straight afterwards.`)) return;
+  if (!confirm(`Clear all writing, highlights and pictures on ${name}?\n\nYou can still press Undo straight afterwards.`)) return;
   const items = strokes.map((stroke, index) => ({ stroke, index }));
   strokes = [];
   renderAll();
@@ -667,7 +710,7 @@ async function go(b, c, { keepScroll = false } = {}) {
   const lastB = bible.books.length - 1;
   els.next.disabled = els.next2.disabled = b === lastB && c === bible.books[lastB].chapters.length - 1;
 
-  strokes = []; undoStack = []; redoStack = [];
+  strokes = []; undoStack = []; redoStack = []; selected = null;
   renderText();
   renderAll();
   layoutPage();
@@ -702,13 +745,13 @@ els.chapter.onchange = () => go(cur.b, +els.chapter.value);
 
 /* ---------------- backup menu ---------------- */
 function closeMenu() { els.menu.hidden = true; }
-els.more.onclick = (e) => { e.stopPropagation(); els.menu.hidden = !els.menu.hidden; if (!els.menu.hidden) { els.palette.hidden = true; buildToolbar(); showSyncState(); sync(); } };
+els.more.onclick = (e) => { e.stopPropagation(); els.menu.hidden = !els.menu.hidden; if (!els.menu.hidden) { els.palette.hidden = true; els.stickers.hidden = true; buildToolbar(); showSyncState(); sync(); } };
 document.addEventListener('click', (e) => { if (!els.menu.contains(e.target) && e.target !== els.more) closeMenu(); });
 
 els.exp.onclick = async () => {
   flushSave();
   const pages = (await getAllPages()).filter((p) => p.strokes && p.strokes.length);
-  const clean = pages.map((p) => ({ ...p, strokes: p.strokes.map(({ tool, color, size, pts }) => ({ tool, color, size, pts })) }));
+  const clean = pages.map((p) => ({ ...p, strokes: p.strokes.map(cleanStroke) }));
   const blob = new Blob([JSON.stringify({ app: 'journaling-bible', version: 1, exported: new Date().toISOString(), pages: clean })], { type: 'application/json' });
   const name = `journaling-bible-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([blob], name, { type: 'application/json' });
@@ -737,6 +780,180 @@ els.imp.onchange = async () => {
     alert('Backup restored.');
   } catch (e) { alert('Could not restore: ' + e.message); }
 };
+
+/* ---------------- pictures and stickers ----------------
+ * A picture is saved like a stroke: { tool:'pic', kind:'photo'|'sticker', src, x, y, w, h }
+ * in page units. Tap one with a finger to select it; then drag it (finger or Pencil),
+ * use the corner to resize, or × to remove it. */
+let selected = null;
+const STICKERS = ['✝️', '🕊️', '🙏', '📖', '❤️', '💛', '💜', '🤍', '✨', '⭐', '☀️', '🌙', '🌈', '☁️', '🔥', '💧',
+  '🌊', '⛰️', '🌸', '🌷', '🌹', '🌻', '🌼', '💐', '🌿', '🍃', '🌾', '🌳', '🍇', '🍞', '🐑', '🦁',
+  '🐟', '🦋', '🐝', '🕯️', '👑', '🗝️', '⚓', '🎵', '💡', '🎀', '🫶', '🌍'];
+
+function showSel() {
+  if (selected && !strokes.includes(selected)) selected = null;
+  els.sel.hidden = !selected;
+  if (!selected) return;
+  Object.assign(els.sel.style, { left: selected.x + 'px', top: selected.y + 'px', width: selected.w + 'px', height: selected.h + 'px' });
+}
+function selectPic(s) { selected = s; closePopovers(); showSel(); }
+
+// Finger tap on a picture selects it (a finger drag still scrolls).
+let tapStart = null;
+els.pics.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  const g = e.target.closest('.pic');
+  if (g) tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), s: g._stroke };
+});
+els.pics.addEventListener('pointerup', (e) => {
+  const t = tapStart; tapStart = null;
+  if (!t || t.id !== e.pointerId) return;
+  if (Date.now() - t.t < 500 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 12) selectPic(t.s);
+});
+els.pics.addEventListener('pointercancel', () => { tapStart = null; });
+// Tapping anywhere else lets go of the picture.
+document.addEventListener('pointerdown', (e) => {
+  if (selected && !els.sel.contains(e.target) && !e.target.closest('.pic')) { selected = null; showSel(); }
+});
+
+let drag = null;
+els.sel.addEventListener('pointerdown', (e) => {
+  if (!selected || drag) return;
+  e.stopPropagation(); e.preventDefault();
+  const s = selected, part = e.target.closest('[data-part]')?.dataset.part || 'move';
+  if (part === 'delete') {
+    const index = strokes.indexOf(s);
+    strokes.splice(index, 1); selected = null;
+    renderAll(); commit({ t: 'erase', items: [{ stroke: s, index }] });
+    return;
+  }
+  try { els.sel.setPointerCapture(e.pointerId); } catch {}
+  const [x, y] = toPage(e);
+  drag = { id: e.pointerId, part, x, y, before: { x: s.x, y: s.y, w: s.w, h: s.h } };
+});
+els.sel.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  e.preventDefault();
+  const s = selected, b = drag.before, [x, y] = toPage(e);
+  if (drag.part === 'resize') {
+    const w = Math.max(40, Math.min(PAGE_W, b.w + (x - drag.x)));
+    s.w = r1(w); s.h = r1(w * b.h / b.w);
+  } else {
+    s.x = r1(Math.min(PAGE_W - 30, Math.max(30 - s.w, b.x + x - drag.x)));
+    s.y = r1(Math.min(pageH - 30, Math.max(30 - s.h, b.y + y - drag.y)));
+  }
+  placePic(s); showSel();
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const s = selected, before = drag.before; drag = null;
+  const after = { x: s.x, y: s.y, w: s.w, h: s.h };
+  if (after.x !== before.x || after.y !== before.y || after.w !== before.w) commit({ t: 'edit', stroke: s, before, after });
+}
+els.sel.addEventListener('pointerup', endDrag);
+els.sel.addEventListener('pointercancel', endDrag);
+
+// New pictures go in the notes margin, in the middle of what's on screen.
+function addPic(kind, src, natW, natH) {
+  const w = kind === 'photo' ? 260 : 90;
+  const h = r1(w * natH / natW);
+  const r = els.page.getBoundingClientRect();
+  const midY = (innerHeight / 2 - r.top) / scale;
+  const s = { tool: 'pic', kind, src, x: 540 + Math.max(0, (260 - w) / 2), w, h,
+    y: r1(Math.min(pageH - h - 20, Math.max(20, midY - h / 2))) };
+  makePic(s);
+  strokes.push(s);
+  renderAll();
+  commit({ t: 'add', stroke: s });
+  selectPic(s);
+}
+function stickerSrc(emoji) {
+  const c = document.createElement('canvas'); c.width = c.height = 240;
+  const x = c.getContext('2d');
+  x.font = '190px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(emoji, 120, 132);
+  return c.toDataURL('image/png');
+}
+async function loadPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const clear = /png|gif|webp/.test(file.type); // keep see-through backgrounds (downloaded stickers)
+    addPic(clear ? 'sticker' : 'photo', c.toDataURL(clear ? 'image/png' : 'image/jpeg', 0.85), w, h);
+  } catch { alert('Sorry, that picture could not be opened.'); }
+  finally { URL.revokeObjectURL(url); }
+}
+function buildStickers() {
+  const grid = document.createElement('div');
+  grid.className = 'stk-grid';
+  for (const em of STICKERS) {
+    const b = document.createElement('button');
+    b.className = 'stk'; b.textContent = em; b.setAttribute('aria-label', 'Sticker ' + em);
+    b.onclick = () => { els.stickers.hidden = true; const src = stickerSrc(em); addPic('sticker', src, 240, 240); };
+    grid.appendChild(b);
+  }
+  const photo = document.createElement('label');
+  photo.className = 'menu-btn pal-custom';
+  photo.innerHTML = '<span class="pal-photo">🖼️</span>Add a photo or picture…<input type="file" accept="image/*">';
+  const input = photo.querySelector('input');
+  input.onchange = () => { const f = input.files[0]; input.value = ''; els.stickers.hidden = true; if (f) loadPhoto(f); };
+  const head = document.createElement('p'); head.className = 'pal-title'; head.textContent = 'Stickers & photos';
+  const tip = document.createElement('p'); tip.className = 'pal-label';
+  tip.textContent = 'Tap a picture on the page with your finger to move it, resize it from the corner, or remove it with ×.';
+  els.stickers.replaceChildren(head, photo, grid, tip);
+}
+function closePopovers() {
+  closeMenu();
+  els.stickers.hidden = true;
+  if (!els.palette.hidden) { els.palette.hidden = true; buildToolbar(); }
+}
+$('add-pic').onclick = (e) => {
+  e.stopPropagation();
+  const open = els.stickers.hidden;
+  closePopovers();
+  if (open) { buildStickers(); els.stickers.hidden = false; }
+};
+document.addEventListener('click', (e) => {
+  if (!els.stickers.hidden && !els.stickers.contains(e.target) && !e.target.closest('#add-pic')) els.stickers.hidden = true;
+});
+
+/* ---------------- cover colour ---------------- */
+const COVERS = {
+  brown:    { name: 'Brown',    c: ['#7a5233', '#5e3d24', '#4d311c'], thread: '#e9d3a4' },
+  tan:      { name: 'Tan',      c: ['#b88a5c', '#9a6d43', '#835a35'], thread: '#f6ead2' },
+  black:    { name: 'Black',    c: ['#3a3532', '#262220', '#1b1816'], thread: '#d8c7a6' },
+  navy:     { name: 'Navy',     c: ['#2f4766', '#22354f', '#18273b'], thread: '#e6dcc4' },
+  burgundy: { name: 'Burgundy', c: ['#7a2b33', '#5e1f26', '#48171c'], thread: '#ecd6b0' },
+  green:    { name: 'Forest',   c: ['#3f5f44', '#2e4733', '#223626'], thread: '#e8dbb8' },
+  teal:     { name: 'Teal',     c: ['#2f6a6e', '#225155', '#193e41'], thread: '#efe3c8' },
+  plum:     { name: 'Plum',     c: ['#64405f', '#4b2f47', '#3a2336'], thread: '#eddcc8' },
+  rose:     { name: 'Rose',     c: ['#c48a8c', '#a86d70', '#90585c'], thread: '#fbefe6' },
+  lavender: { name: 'Lavender', c: ['#9a8bb8', '#7f6f9e', '#695b87'], thread: '#f7f1fb' },
+  sage:     { name: 'Sage',     c: ['#93a587', '#77896c', '#627258'], thread: '#f6f2e4' },
+  grey:     { name: 'Grey',     c: ['#7d7b78', '#62605d', '#4e4c4a'], thread: '#ece6da' },
+};
+function applyCover(key) {
+  const v = COVERS[key] || COVERS.brown, st = document.documentElement.style;
+  st.setProperty('--leather-1', v.c[0]); st.setProperty('--leather-2', v.c[1]); st.setProperty('--leather-3', v.c[2]);
+  st.setProperty('--thread', v.thread);
+  document.querySelectorAll('#cover-colors .swatch').forEach((b) => b.classList.toggle('on', b.dataset.cover === key));
+}
+(() => {
+  const box = $('cover-colors');
+  box.replaceChildren(...Object.entries(COVERS).map(([k, v]) => {
+    const b = swatch(v.c[1], false, () => { localStorage.setItem('jb.cover', k); applyCover(k); });
+    b.dataset.cover = k; b.setAttribute('aria-label', v.name + ' cover'); b.title = v.name;
+    return b;
+  }));
+  applyCover(COVERS[localStorage.getItem('jb.cover')] ? localStorage.getItem('jb.cover') : 'brown');
+})();
 
 /* ---------------- startup ---------------- */
 window.addEventListener('resize', () => bible && fitToScreen());
