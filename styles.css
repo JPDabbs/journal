@@ -362,3 +362,6 @@ button svg {
 #menu #cover-colors .swatch { padding: 0; background: transparent; border-color: transparent; justify-content: center; }
 #menu #cover-colors .swatch.on { border-color: var(--accent); }
 #menu #cover-colors .swatch span { width: 26px; height: 26px; }
+
+/* live Pencil ink, drawn over everything while a stroke is in progress (see app.js) */
+#live-ink { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; will-change: transform; }

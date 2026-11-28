@@ -466,8 +466,8 @@ function updateHistoryButtons() {
 /* ---------------- drawing input ---------------- */
 let active = null; // { id, stroke, el } or { id, eraser: true, items: [] }
 
-function toPage(e) {
-  const r = els.page.getBoundingClientRect();
+function toPage(e, rect) {
+  const r = rect || els.page.getBoundingClientRect();
   return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale];
 }
 function canDraw(e) { return e.pointerType === 'pen' || e.pointerType === 'mouse'; }
@@ -485,7 +485,7 @@ els.page.addEventListener('pointerdown', (e) => {
   try { els.page.setPointerCapture(e.pointerId); } catch {}
   const [x, y] = toPage(e);
   if (prefs.tool === 'eraser') {
-    active = { id: e.pointerId, eraser: true, hits: new Map(), last: [x, y] };
+    active = { id: e.pointerId, eraser: true, hits: new Map(), last: [x, y], rect: els.page.getBoundingClientRect() };
     eraseAt(x, y);
     return;
   }
@@ -496,9 +496,9 @@ els.page.addEventListener('pointerdown', (e) => {
     size: t.sizes[prefs.size[prefs.tool]] || t.sizes[1],
     pts: [r1(x), r1(y), Math.round(pressureOf(e) * 100) / 100],
   };
-  const el = makeEl(stroke, true);
-  layerFor(stroke).appendChild(el);
-  active = { id: e.pointerId, stroke, el, dirty: false };
+  active = { id: e.pointerId, stroke, rect: els.page.getBoundingClientRect(), w: null, last: null };
+  liveBegin(active);
+  liveDraw(active, x, y, stroke.pts[2]);
 });
 
 els.page.addEventListener('pointermove', (e) => {
@@ -507,27 +507,19 @@ els.page.addEventListener('pointermove', (e) => {
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   const list = evs.length ? evs : [e];
   for (const ev of list) {
-    const [x, y] = toPage(ev);
+    const [x, y] = toPage(ev, active.rect);
     if (active.eraser) { eraseLine(active.last, [x, y]); active.last = [x, y]; continue; }
     const p = active.stroke.pts, n = p.length;
     if (Math.hypot(x - p[n - 3], y - p[n - 2]) < 0.8) continue;
-    p.push(r1(x), r1(y), Math.round(pressureOf(ev) * 100) / 100);
-    active.dirty = true;
-  }
-  if (active.dirty && !active.raf) {
-    active.raf = requestAnimationFrame(() => {
-      if (!active || !active.stroke) return;
-      active.raf = 0; active.dirty = false;
-      const s = active.stroke;
-      updateEl(s, true);
-    });
+    const pr = Math.round(pressureOf(ev) * 100) / 100;
+    p.push(r1(x), r1(y), pr);
+    liveDraw(active, x, y, pr);
   }
 });
 
 function endStroke(e) {
   if (!active || e.pointerId !== active.id) return;
   const a = active; active = null;
-  if (a.raf) cancelAnimationFrame(a.raf);
   if (a.eraser) {
     if (a.hits.size) {
       const items = [...a.hits.values()].sort((x, y) => x.index - y.index);
@@ -537,12 +529,54 @@ function endStroke(e) {
     return;
   }
   const s = a.stroke;
-  updateEl(s, false);
+  layerFor(s).appendChild(makeEl(s, false));
+  liveClear();
   strokes.push(s);
   commit({ t: 'add', stroke: s });
 }
 els.page.addEventListener('pointerup', endStroke);
 els.page.addEventListener('pointercancel', endStroke);
+
+/* Live ink: while the Pencil is down, the stroke is painted straight onto a
+ * screen-sized canvas floating over the page, a few segments at a time. Nothing
+ * under it has to be redrawn, so the ink keeps up with the Pencil. When the
+ * Pencil lifts, the finished stroke is added to the page as before. */
+const live = document.createElement('canvas');
+live.id = 'live-ink';
+document.body.appendChild(live);
+const lctx = live.getContext('2d');
+function liveBegin(a) {
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  if (live.width !== Math.round(W * dpr) || live.height !== Math.round(H * dpr)) {
+    live.width = Math.round(W * dpr); live.height = Math.round(H * dpr);
+    live.style.width = W + 'px'; live.style.height = H + 'px';
+  }
+  lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lctx.clearRect(0, 0, W, H);
+  const t = a.stroke.tool;
+  lctx.strokeStyle = lctx.fillStyle = a.stroke.color;
+  lctx.lineCap = 'round'; lctx.lineJoin = 'round';
+  live.style.opacity = t === 'pen' ? 1 : 0.6;
+  live.style.mixBlendMode = t === 'pen' ? 'normal' : 'multiply';
+  live.style.filter = t === 'wc' ? `blur(${(1.4 * scale).toFixed(2)}px)` : 'none';
+}
+function liveDraw(a, x, y, pr) {
+  const s = a.stroke, wc = s.tool === 'wc';
+  let w;
+  if (s.tool === 'hl') w = s.size;
+  else { // same pressure smoothing as penWidths()
+    const target = s.size * (wc ? 0.45 + 0.8 * pr : 0.3 + 1.1 * pr), k = wc ? 0.85 : 0.65;
+    w = a.w = a.w === null ? target : a.w * k + target * (1 - k);
+  }
+  const cx = a.rect.left + x * scale, cy = a.rect.top + y * scale;
+  lctx.lineWidth = Math.max(0.5, w * scale);
+  lctx.beginPath();
+  if (a.last) { lctx.moveTo(a.last[0], a.last[1]); lctx.lineTo(cx, cy); }
+  else { lctx.moveTo(cx, cy); lctx.lineTo(cx + 0.01, cy); } // a dot
+  lctx.stroke();
+  a.last = [cx, cy];
+}
+function liveClear() { lctx.clearRect(0, 0, live.width, live.height); }
 
 // Stop the Pencil from scrolling the page (fingers still scroll).
 function blockStylusTouch(e) {
