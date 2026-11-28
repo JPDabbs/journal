@@ -34,8 +34,8 @@ body {
 
 /* ---------- toolbar ---------- */
 #toolbar {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  top: 0; left: 0; right: 0;
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
@@ -365,3 +365,13 @@ button svg {
 
 /* live Pencil ink, drawn over everything while a stroke is in progress (see app.js) */
 #live-ink { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; will-change: transform; }
+
+/* zoom buttons, bottom right */
+#zoom {
+  position: fixed; z-index: 9; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px);
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: rgba(251, 248, 241, 0.94); border: 1px solid #ddd4c2; border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(60, 45, 20, 0.18);
+}
+#zoom button { min-width: 42px; font-size: 22px; color: var(--accent); }
+#zoom #zoom-level { font-size: 14px; min-width: 58px; font-variant-numeric: tabular-nums; }

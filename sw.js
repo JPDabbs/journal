@@ -1,6 +1,6 @@
 // Offline cache. Only active when the app is served over HTTPS
 // (browsers do not allow service workers on plain http:// addresses).
-const CACHE = 'jb-v11';
+const CACHE = 'jb-v12';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'data/bsb.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

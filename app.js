@@ -15,7 +15,7 @@ const POETRY = new Set(['Job', 'Psalm', 'Proverbs', 'Ecclesiastes', 'Song of Sol
 const TOOLS = {
   pen: {
     colors: ['#2a251f', '#1f3d7a', '#9b2c2c', '#2f6b3f', '#6b4a9b'],
-    sizes: [2, 3.5, 6],
+    sizes: [1, 2, 3.5, 6], // 1 = extra fine, for detail work when zoomed in
   },
   hl: {
     colors: ['#ffe066', '#b5e8a8', '#ffb8cc', '#aad6ff', '#ffcb8f'],
@@ -49,7 +49,7 @@ function hsl(h, s, l) {
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  book: $('book'), chapter: $('chapter'), prev: $('prev'), next: $('next'),
+  toolbar: $('toolbar'), book: $('book'), chapter: $('chapter'), prev: $('prev'), next: $('next'),
   prev2: $('prev2'), next2: $('next2'), page: $('page'), wrap: $('sheet-wrap'),
   text: $('text'), hl: $('hl-layer'), ink: $('ink-layer'), colors: $('colors'),
   sizes: $('sizes'), undo: $('undo'), redo: $('redo'), clear: $('clear'),
@@ -60,20 +60,23 @@ let bible = null;          // { books: [{name, chapters: [[verse,...],...]}] }
 let cur = { b: 0, c: 0 };  // indices
 let strokes = [];          // strokes of the current page
 let undoStack = [], redoStack = [];
-let scale = 1;
+let scale = 1, fitScale = 1, zoom = 1;
 let pageH = MIN_PAGE_H;
 
 const prefs = (() => {
   const saved = safeJSON(localStorage.getItem('jb.prefs'));
-  return {
+  const p = {
     tool: TOOLS[saved.tool] ? saved.tool : 'pen',
     color: Object.fromEntries(['pen', 'hl', 'wc'].map((k) => {
       const v = (saved.color || {})[k];   // older versions saved a swatch number
       return [k, typeof v === 'string' && HEX_RE.test(v) ? v : TOOLS[k].colors[v | 0] || TOOLS[k].colors[0]];
     })),
     recent: Object.assign({ pen: [], hl: [], wc: [] }, saved.recent),
-    size: Object.assign({ pen: 1, hl: 1, wc: 1, eraser: 1 }, saved.size),
+    size: Object.assign({ pen: 2, hl: 1, wc: 1, eraser: 1 }, saved.size),
+    v: 2,
   };
+  if (saved.size && !saved.v && typeof saved.size.pen === 'number') p.size.pen++; // the extra-fine pen was added in front
+  return p;
 })();
 
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
@@ -260,14 +263,24 @@ function fitToScreen() {
   const LEFT = 40;  // the page folded back on the left (decoration)
   const EDGE = 32;  // leather showing round the pages: about 1/4 inch on an iPad
   const avail = Math.min(vw, 1200) - 2 * EDGE - LEFT - 16;
-  scale = Math.max(0.35, avail / PAGE_W);
+  fitScale = Math.max(0.35, avail / PAGE_W);
+  scale = fitScale * zoom;
   els.page.style.transform = `scale(${scale})`;
   els.page.style.setProperty('--inv', 1 / scale); // keeps picture handles finger-sized
   els.wrap.style.width = PAGE_W * scale + 'px';
-  els.wrap.style.left = LEFT / 2 + 'px'; // keep the book centred
+  if (zoom > 1.001) { // zoomed in: the book is wider than the screen, so it scrolls sideways too
+    $('viewport').style.width = Math.max(vw, PAGE_W * scale + LEFT + 2 * EDGE + 64) + 'px';
+    els.wrap.style.marginLeft = LEFT + EDGE + 24 + 'px';
+    els.wrap.style.left = '0px';
+  } else {
+    $('viewport').style.width = '';
+    els.wrap.style.marginLeft = '';
+    els.wrap.style.left = LEFT / 2 + 'px'; // keep the book centred
+  }
+  $('zoom-level').textContent = Math.round(zoom * 100) + '%';
   els.wrap.style.height = pageH * scale + 'px';
   sizeStitching();
-  document.getElementById('bottom-nav').style.maxWidth = PAGE_W * scale + 'px';
+  document.getElementById('bottom-nav').style.maxWidth = PAGE_W * fitScale + 'px';
 }
 
 // The stitched seam round the leather cover, sized to the cover each time it changes.
@@ -642,8 +655,8 @@ function buildToolbar() {
   els.sizes.replaceChildren(...t.sizes.map((sz, i) => {
     const b = document.createElement('button');
     b.className = 'size' + (i === prefs.size[prefs.tool] ? ' on' : '');
-    b.setAttribute('aria-label', ['Thin', 'Medium', 'Thick', 'Extra thick', 'Huge'][i]);
-    const d = prefs.tool === 'pen' ? 4 + i * 4 : prefs.tool === 'wc' ? [6, 11, 16, 22, 28][i] : 6 + i * 6;
+    b.setAttribute('aria-label', (prefs.tool === 'pen' ? ['Extra fine', 'Thin', 'Medium', 'Thick'] : ['Thin', 'Medium', 'Thick', 'Extra thick', 'Huge'])[i]);
+    const d = prefs.tool === 'pen' ? [3, 5, 8, 12][i] : prefs.tool === 'wc' ? [6, 11, 16, 22, 28][i] : 6 + i * 6;
     const col = prefs.tool === 'eraser' ? 'transparent' : prefs.color[prefs.tool];
     const border = prefs.tool === 'eraser' ? 'box-shadow: inset 0 0 0 1.5px #8a8174;' : '';
     b.innerHTML = `<span style="width:${d}px;height:${d}px;background:${col};${border}"></span>`;
@@ -988,6 +1001,65 @@ function applyCover(key) {
   }));
   applyCover(COVERS[localStorage.getItem('jb.cover')] ? localStorage.getItem('jb.cover') : 'brown');
 })();
+
+/* ---------------- zoom ----------------
+ * Two fingers pinch to zoom and drag to move around; one finger still scrolls.
+ * Zoom only changes how big the page is drawn, never the page itself, so
+ * drawings stay lined up with the words at every zoom. */
+const ZOOM_MAX = 5, ZOOM_STEPS = [1, 1.5, 2, 3, 4, 5];
+// Change the zoom keeping the page point under (cx, cy) on screen where it is.
+function zoomAround(z, cx, cy, px, py) {
+  if (px === undefined) { const r = els.page.getBoundingClientRect(); px = (cx - r.left) / scale; py = (cy - r.top) / scale; }
+  zoom = Math.min(ZOOM_MAX, Math.max(1, z));
+  fitToScreen();
+  const r = els.page.getBoundingClientRect();
+  window.scrollBy(r.left + px * scale - cx, r.top + py * scale - cy);
+}
+const mid = () => [innerWidth / 2, (innerHeight + els.toolbar.offsetHeight) / 2];
+$('zoom-in').onclick = () => zoomAround(ZOOM_STEPS.find((z) => z > zoom + 0.01) || ZOOM_MAX, ...mid());
+$('zoom-out').onclick = () => zoomAround([...ZOOM_STEPS].reverse().find((z) => z < zoom - 0.01) || 1, ...mid());
+$('zoom-level').onclick = () => zoomAround(1, ...mid());
+
+let pinch = null;
+const fingers = (e) => { const t = [...e.touches].filter((x) => x.touchType !== 'stylus'); return t.length === 2 ? t : null; };
+const centre = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+const spread = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+document.addEventListener('touchstart', (e) => {
+  const t = fingers(e);
+  if (!t || active || drag) return;
+  e.preventDefault();
+  const m = centre(t), pr = els.page.getBoundingClientRect(), wr = els.wrap.getBoundingClientRect();
+  pinch = { d0: spread(t), m0: m, m, k: 1, z0: zoom, wrap: wr,
+    px: (m[0] - pr.left) / scale, py: (m[1] - pr.top) / scale };
+  els.wrap.style.transformOrigin = '0 0';
+  els.wrap.style.willChange = 'transform';
+}, { passive: false });
+document.addEventListener('touchmove', (e) => {
+  if (!pinch) return;
+  e.preventDefault();
+  const t = fingers(e);
+  if (!t) return;
+  const p = pinch;
+  p.m = centre(t);
+  p.k = Math.min(ZOOM_MAX / p.z0, Math.max(1 / p.z0, spread(t) / p.d0));
+  // quick preview while the fingers move; the page is redrawn sharply when they lift
+  const tx = p.m[0] - p.m0[0] + (p.m0[0] - p.wrap.left) * (1 - p.k);
+  const ty = p.m[1] - p.m0[1] + (p.m0[1] - p.wrap.top) * (1 - p.k);
+  els.wrap.style.transform = `translate(${tx}px, ${ty}px) scale(${p.k})`;
+}, { passive: false });
+function endPinch(e) {
+  if (!pinch || fingers(e)) return;
+  const p = pinch; pinch = null;
+  els.wrap.style.transform = ''; els.wrap.style.willChange = '';
+  zoomAround(p.z0 * p.k, p.m[0], p.m[1], p.px, p.py);
+}
+document.addEventListener('touchend', endPinch);
+document.addEventListener('touchcancel', endPinch);
+// Safari's own page zoom would also enlarge the toolbar, so it is turned off.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault());
+
+// The toolbar stays put at the top, even when the zoomed page scrolls sideways.
+new ResizeObserver(() => { document.body.style.paddingTop = els.toolbar.offsetHeight + 'px'; }).observe(els.toolbar);
 
 /* ---------------- startup ---------------- */
 window.addEventListener('resize', () => bible && fitToScreen());
